@@ -420,7 +420,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
 .daily-lv{display:inline-block;padding:calc(4*var(--S)) calc(14*var(--S));border-radius:calc(12*var(--S));margin-left:calc(12*var(--S));font-size:calc(22*var(--S));}
 </style>
 </head>
-<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.27</div>
+<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.28</div>
 <div id="app">
 
   <!-- 顶部窗口栏（录像里有；真机 App 模式隐藏） -->
@@ -474,7 +474,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
           <span style="font-size:calc(20*var(--S));color:#999;">FSRS 智能排程</span>
         </div>
         <div class="kpi" style="margin-top:calc(16*var(--S));">
-          <div><b id="planDue">0</b><span>待复习</span></div>
+          <div><b id="planDue">0</b><span id="planDueTip">待复习</span></div>
           <div><b id="planLearn">0</b><span>学习中</span></div>
           <div><b id="planNew">0</b><span>未学</span></div>
         </div>
@@ -4516,7 +4516,7 @@ function statsData(){
     if(x.learn === 'learned' || x.pre === 'known'){
       grad++;
       if(x.learn === 'learning') learningN++;
-      else if(x.rv && x.rv.next && x.rv.next <= dayEnd()) dueN++;
+      else if(x.rv && x.rv.next && x.rv.next <= Date.now()) dueN++;   /* ★ v9.28 到点才算 */
       else if(x.rv && x.rv.reps === 0 && (x.rv.lapses || 0) > 0) learningN++;
     }
     else if(hasRv) learning++;
@@ -4526,6 +4526,12 @@ function statsData(){
       var st = x.rv.stage || 1;
       byStage[st] = (byStage[st] || 0) + 1;
     }
+  });
+  /* ★ v9.28：今天还要回炉但没到点的词数 */
+  var _nowL = Date.now(), laterN = 0;
+  S.words.forEach(function(x){
+    var _nx = x.rv && x.rv.next;
+    if(_nx && _nx > _nowL && _nx <= dayEnd()) laterN++;
   });
   var yes = 0, no = 0, ryes = 0, rno = 0, keys = Object.keys(S.log || {});
   keys.forEach(function(k){
@@ -4552,6 +4558,7 @@ function statsData(){
     due:dueN, learning2:learningN,
     yes:yes, no:no, acc:acc, ryes:ryes, rno:rno, racc:racc,
     keep:keep, groups:groups, days:keys.length, week:week,
+    later: laterN,
     todayN:(T.learn || 0) + (T.review || 0)
   };
 }
@@ -4573,6 +4580,7 @@ function renderHome(){
   if($('homeRound')) $('homeRound').textContent = '本轮：Round' + Math.max(1, S.round || 0);
   if($('homeToday')) $('homeToday').textContent = d.todayN;
   if($('planDue')) $('planDue').textContent = d.due;
+  if($('planDueTip')) $('planDueTip').textContent = d.later ? ('待复习·稍后' + d.later) : '待复习';
   if($('planLearn')) $('planLearn').textContent = d.learning2;
   if($('planNew')) $('planNew').textContent = d.fresh;
   var _T = (S.log || {})[dayKey()] || {};   /* ★ 存档无 log 字段时不再崩溃 */
@@ -6676,7 +6684,7 @@ function buildReviewQueue(){
     if(!x || !x.w) return;
     if(x.rv && x.rv.next){
       if(x.learn === 'learning' || x.learn === 'relearning'){
-        if(x.rv.next <= dayEnd()) learn.push(x.w);   /* 学习/重学步骤已到点 → 优先 */
+        if(x.rv.next <= Date.now()) learn.push(x.w);   /* ★ v9.28 学习步骤真正到点才发 */
         return;
       }
       if(!isGrad(x)) return;
@@ -6776,10 +6784,6 @@ function rvPickNext(){
     }
     return true;
   }
-  /* ★ v9.27：只有“本轮答错过的卡”才允许提前强制出；开局就在等待期的卡一律等到点 */
-  var _allT = true;
-  for(var _t = 0; _t < q.length; _t++){ if(!(S.rvCnt && S.rvCnt[q[_t]])){ _allT = false; break; } }
-  if(q.length && !_allT) return false;
   /* v9.23: remaining all not-due -> force earliest */
   if(q.length){
     var _bi = 0, _bd = Infinity;
@@ -6957,13 +6961,9 @@ function reviewAns(grade){
     if(x){
       ankiGrade(x, gname);
       if(wasNew || inStep){
-        if(eff === 2){
-          /* Hard：Anki 里仍在 learning step 里，10 分钟后再见 */
-          x.learn = (wasNew || x.learn === 'learning') ? 'learning' : 'relearning';
-          if(x.rv){ x.rv.due = Date.now() + (S.stepHard || 10) * 60000; x.rv.next = x.rv.due; }
-        }else{
-          x.learn = 'learned';          /* ★ graduate → 交给 FSRS 排长间隔 */
-        }
+        /* ★ v9.28：点「模糊」也直接毕业（间隔由 FSRS 给，至少 1 天），
+           否则这类卡会 10 分钟一轮无限回来，永远清不空 */
+        x.learn = 'learned';
       }
     }
     if(viewed && grade > 2){ toast('☝ 已看过释义 → 本次按「模糊」计入', 2000); }
