@@ -6847,7 +6847,7 @@ function renderReview(){
   var q = S.rvQueue || [];
   if(q.length && !rvPickNext()){
     /* 剩下的卡都还在 10 分钟学习步骤里 → 本轮结束，留到到期再考 */
-    S.rvDefer = q.slice();
+    S.rvDefer = (S.rvDefer || []).concat(q.slice());
     q.length = 0; S.rvQueue = q;
   }
   if(!q.length){ rvFinish(); return; }
