@@ -6770,13 +6770,17 @@ function rvPickNext(){
     var x = S.words.filter(function(o){ return o.w === w; })[0];
     var rv = x && x.rv;
     var touched = S.rvCnt && S.rvCnt[w];
-    if(rv && touched && rv.due && rv.due > now + 3000){
+    if(rv && rv.due && rv.due > now + 3000){
       q.push(q.shift());                          /* 学习步骤没到 → 挪到队尾 */
       continue;
     }
     return true;
   }
-  /* v9.23: tiba: remaining all not-due -> force earliest */
+  /* ★ v9.27：只有“本轮答错过的卡”才允许提前强制出；开局就在等待期的卡一律等到点 */
+  var _allT = true;
+  for(var _t = 0; _t < q.length; _t++){ if(!(S.rvCnt && S.rvCnt[q[_t]])){ _allT = false; break; } }
+  if(q.length && !_allT) return false;
+  /* v9.23: remaining all not-due -> force earliest */
   if(q.length){
     var _bi = 0, _bd = Infinity;
     for(var _k = 0; _k < q.length; _k++){
