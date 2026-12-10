@@ -4719,6 +4719,13 @@ function todayRvWords(){
 }
 function copyTodayWords(){
   var arr = todayRvWords();
+  if(arr.length){
+    arr = arr.slice().sort(function(a, b){
+      var sa = (a.rv && a.rv.S) || 0, sb = (b.rv && b.rv.S) || 0;
+      if(sb !== sa) return sb - sa;
+      return ((b.rv && b.rv.reps) || 0) - ((a.rv && a.rv.reps) || 0);
+    });
+  }
   if(!arr.length) arr = allDueWords();
   if(!arr.length){
     arr = S.words.filter(function(x){ return x.learn === 'learning' || (x.rv && x.rv.reps); });
@@ -6766,6 +6773,17 @@ function rvPickNext(){
       q.push(q.shift());                          /* 学习步骤没到 → 挪到队尾 */
       continue;
     }
+    return true;
+  }
+  /* v9.23: tiba: remaining all not-due -> force earliest */
+  if(q.length){
+    var _bi = 0, _bd = Infinity;
+    for(var _k = 0; _k < q.length; _k++){
+      var _x3 = S.words.filter(function(o){ return o.w === q[_k]; })[0];
+      var _d3 = (_x3 && _x3.rv && _x3.rv.due) ? _x3.rv.due : 0;
+      if(_d3 < _bd){ _bd = _d3; _bi = _k; }
+    }
+    q.unshift(q.splice(_bi, 1)[0]);
     return true;
   }
   return false;
