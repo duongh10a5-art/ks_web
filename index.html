@@ -420,7 +420,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
 .daily-lv{display:inline-block;padding:calc(4*var(--S)) calc(14*var(--S));border-radius:calc(12*var(--S));margin-left:calc(12*var(--S));font-size:calc(22*var(--S));}
 </style>
 </head>
-<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.30</div>
+<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.34</div>
 <div id="app">
 
   <!-- 顶部窗口栏（录像里有；真机 App 模式隐藏） -->
@@ -6744,8 +6744,8 @@ function rvRelearn(w){
   if(!S.rvCnt) S.rvCnt = {};
   var n = (S.rvCnt[w] || 0);
   var LIM = (S.rlMax == null) ? 9 : (S.rlMax <= 0 ? 99 : S.rlMax);   /* ★ v9.22：默认滚到答对为止 */
-  if(n < LIM && S.rvQueue.length){
-    S.rvQueue.push(w);                            /* ★ 压到队尾 */
+  if(n < LIM){
+    S.rvQueue.push(w);                            /* ★ v9.32：队列空了也要能自己放回去（否则忘记后卡直接消失） */
   }else{
     if(!S.rvDefer) S.rvDefer = [];
     if(S.rvDefer.indexOf(w) < 0) S.rvDefer.push(w);   /* 超上限 → 留给下一次（10 分钟到期） */
@@ -6779,15 +6779,29 @@ function rvPickNext(){
     }
     return true;
   }
-  /* v9.30 anki: only cards inside learn-ahead window, rest -> wait */
-  var _ahead = now + ((S.learnAhead == null ? 20 : S.learnAhead) * 60000);
+  /* v9.31：只发「真正到点」的卡；未到点的不再提前发（那会造成无限循环） */
   var _ei = -1, _ed = Infinity;
   for(var _k = 0; _k < q.length; _k++){
     var _x3 = S.words.filter(function(o){ return o.w === q[_k]; })[0];
     var _d3 = (_x3 && _x3.rv && _x3.rv.due) ? _x3.rv.due : 0;
-    if(_d3 <= _ahead && _d3 < _ed){ _ed = _d3; _ei = _k; }
+    if(_d3 <= now + 3000 && _d3 < _ed){ _ed = _d3; _ei = _k; }
   }
   if(_ei >= 0){ q.unshift(q.splice(_ei, 1)[0]); return true; }
+  /* v9.33 Anki learn-ahead：只在「本轮没有任何到点的卡」时，才把 20 分钟内到期的提前做；
+     每张卡每轮最多提前一次，所以不会像 v9.30 那样死循环 */
+  S.rvAns = S.rvAns || {};
+  var _ah = now + ((S.learnAhead == null ? 20 : S.learnAhead) * 60000);
+  var _ai = -1, _ad = Infinity;
+  for(var _j = 0; _j < q.length; _j++){
+    if(S.rvAns[q[_j]]) continue;
+    var _xj = S.words.filter(function(o){ return o.w === q[_j]; })[0];
+    if(!_xj || !_xj.rv || !_xj.rv.due) continue;
+    if(_xj.rv.due <= _ah && _xj.rv.due < _ad){ _ad = _xj.rv.due; _ai = _j; }
+  }
+  if(_ai >= 0){
+    q.unshift(q.splice(_ai, 1)[0]);
+    return true;
+  }
   return q.length ? 'wait' : false;
 }
 
@@ -6797,6 +6811,7 @@ function rvStart(words){
   if(S.stepRelearn === 3) S.stepRelearn = 5;
   if(S.stepLearn2 == null) S.stepLearn2 = 5;
   if(S.learnAhead == null) S.learnAhead = 20;
+  S.rvAns = {};                                 /* v9.34 新一轮：「本轮已答过」名单重置 */
   S.rvQueue = shuffle(words.slice());
   S.rvGood = 0; S.rvBad = 0; S.rvHard = 0; S.rvEasy = 0; S.rvViewed = 0;
   S.rvPrev = null;   /* v8.6需求2：新一轮不显示上一词 */
@@ -6820,7 +6835,8 @@ function rvPrevSet(sel){
       if(_ex >= 0) S.rvQueue.splice(_ex, 1);
       S.rvCnt = S.rvCnt || {};
       S.rvCnt[p.w] = (S.rvCnt[p.w] || 0) + 1;
-      if(x.rv){ x.rv.due = Date.now() + (S.stepRelearn || 3) * 60000; x.rv.next = x.rv.due; }
+      if(x.rv){ x.rv.due = Date.now(); x.rv.next = x.rv.due; }   /* v9.32 立即回队尾，跟着本轮继续 */
+      if(x.learn === 'learned') x.learn = 'relearning';
       rvRelearn(p.w);
     }else if(sel === 2 && x.rv){
       /* ★ 模糊 → 真惩罚：稳定度打折、难度上调、间隔缩一半，立刻生效 */
@@ -6832,6 +6848,12 @@ function rvPrevSet(sel){
       x.rv.g = 2;
       x.rv.stage = x.rv.ivl <= 1 ? 1 : x.rv.ivl <= 3 ? 2 : x.rv.ivl <= 7 ? 3 : x.rv.ivl <= 15 ? 4
                  : x.rv.ivl <= 30 ? 5 : x.rv.ivl <= 90 ? 6 : x.rv.ivl <= 180 ? 7 : 8;
+      /* v9.32：模糊也回到本轮队列，不再只打分不重练 */
+      S.rvQueue = S.rvQueue || [];
+      var _e2 = S.rvQueue.indexOf(p.w); if(_e2 >= 0) S.rvQueue.splice(_e2, 1);
+      S.rvCnt = S.rvCnt || {}; S.rvCnt[p.w] = (S.rvCnt[p.w] || 0) + 1;
+      x.rv.due = Date.now(); x.rv.next = x.rv.due;
+      S.rvQueue.push(p.w);
     }
   }
   p.sel = sel;
@@ -6952,6 +6974,8 @@ function reviewAns(grade){
     var _ks = Object.keys(S.rvDay).sort();
     while(_ks.length > 14){ delete S.rvDay[_ks.shift()]; }
   }catch(e){}
+  S.rvAns = S.rvAns || {};
+  if(w) S.rvAns[w] = 1;                         /* v9.34：本轮答过的卡不再被提前，必须真等到点 */
   var x = S.words.filter(function(o){ return o.w === w; })[0];
   var viewed = !!S.rvViewed;
   var eff = grade;
@@ -6987,24 +7011,15 @@ function reviewAns(grade){
     else { S.rvGood = (S.rvGood || 0) + 1; S.rvEasy = (S.rvEasy || 0) + 1; logInc('ryes'); }
     if(x){
       if(inStep){
-        /* v9.30 anki learning steps: step1 -> step2 -> graduate */
-        var _s1 = (S.stepAgain || 1), _s2 = (S.stepLearn2 || 5), _sr = (S.stepRelearn || 5);
-        var _isLearn = (x.learn === 'learning');
-        var _stp = (x.lstep || 0);
-        var _dl = 0;
-        if(eff === 2){          /* hard: stay on the same step */
-          _dl = _isLearn ? (_stp === 0 ? Math.round((_s1 + _s2) / 2) : _s2) : _sr;
-        }else if(eff === 3){    /* good: next step, relearn graduates */
-          if(_isLearn && _stp === 0){ x.lstep = 1; _dl = _s2; }
-          else{ x.learn = 'learned'; x.lstep = 0; }
-        }else{                  /* easy: graduate */
-          x.learn = 'learned'; x.lstep = 0;
-        }
-        if(_dl > 0){
-          if(x.rv){ x.rv.due = Date.now() + _dl * 60000; x.rv.next = x.rv.due; }
+        /* v9.31：会了/轻松 = 当场毕业；只有「模糊」才留 5 分钟再来一次 */
+        var _sr = (S.stepRelearn || 5);
+        if(eff === 2){
+          if(x.rv){ x.rv.due = Date.now() + _sr * 60000; x.rv.next = x.rv.due; }
           if(S.rvQueue.indexOf(w) < 0) S.rvQueue.push(w);
         }else{
+          x.learn = 'learned'; x.lstep = 0;
           ankiGrade(x, gname);
+          if(!wasNew) logInc('review');   /* ★ v9.31：毕业才计「复习」，之前全被跳过导致统计不动 */
         }
       }else{
         ankiGrade(x, gname);
