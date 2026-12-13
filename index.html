@@ -420,7 +420,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
 .daily-lv{display:inline-block;padding:calc(4*var(--S)) calc(14*var(--S));border-radius:calc(12*var(--S));margin-left:calc(12*var(--S));font-size:calc(22*var(--S));}
 </style>
 </head>
-<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.34</div>
+<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.35</div>
 <div id="app">
 
   <!-- 顶部窗口栏（录像里有；真机 App 模式隐藏） -->
@@ -6940,7 +6940,7 @@ function rvWaitView(){
     $('rvMean').classList.add('hide');
     var _nt = $('rvNote'); if(_nt) _nt.classList.add('hide');
     $('rvHint').classList.add('hide');
-    if($('rvProg')) $('rvProg').textContent = '\u672c\u8f6e\u5df2\u80cc\u5b8c\u5230\u70b9\u7684\u5361 \u00b7 \u5269 ' + qref.length + ' \u4e2a\u5728\u7b49\u95f4\u9694';
+    if($('rvProg')) $('rvProg').textContent = '\u672c\u8f6e\u5df2\u80cc\u5b8c\u5230\u70b9\u7684\u5361 \u00b7 \u5269 ' + qref.length + ' \u4e2a\u5728\u7b49\u8bb0\u5fc6\u95f4\u9694\uff08\u5230\u70b9\u81ea\u52a8\u7ee7\u7eed\uff09';
     if(sec <= 0){ clearInterval(S._rvWt); S._rvWt = null; renderReview(); }
   };
   tick();
@@ -7028,7 +7028,9 @@ function reviewAns(grade){
     }
     if(viewed && grade > 2){ toast('☝ 已看过释义 → 本次按「模糊」计入', 2000); }
   }
-  S.rvPrev = { w: w, sel: 0 };
+  /* v9.35：模糊/忘记的词还留在本轮队列里，不该当成「上一词」把前一张顶掉 */
+  var _stayRound = !!(x && (x.learn === 'learning' || x.learn === 'relearning') && (eff === 1 || eff === 2));
+  if(!_stayRound) S.rvPrev = { w: w, sel: 0 };
   save();
   if(!q.length) rvFinish(); else renderReview();
 }
