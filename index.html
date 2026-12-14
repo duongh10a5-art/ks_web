@@ -420,7 +420,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
 .daily-lv{display:inline-block;padding:calc(4*var(--S)) calc(14*var(--S));border-radius:calc(12*var(--S));margin-left:calc(12*var(--S));font-size:calc(22*var(--S));}
 </style>
 </head>
-<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.35</div>
+<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.36</div>
 <div id="app">
 
   <!-- 顶部窗口栏（录像里有；真机 App 模式隐藏） -->
@@ -6752,6 +6752,16 @@ function rvRelearn(w){
   }
 }
 /* 取下一张：跳过「本轮答错过、10 分钟学习步骤还没到」的卡 */
+/* v9.36：到期判断 —— 已毕业/新卡按「天」（今天到期今天就能做，不按精确小时干等）；
+   learning/relearning 卡才按分钟等待 */
+function rvDueOK(x, now){
+  if(!x) return true;
+  var isStep = (x.learn === 'learning' || x.learn === 'relearning');
+  var d = x.rv && x.rv.due;
+  if(!d) return true;
+  if(isStep) return d <= now + 3000;
+  try{ return d <= dayEnd(); }catch(e){ return d <= now + 3000; }
+}
 function rvPickNext(){
   var q = S.rvQueue || [];
   if(!q.length) return false;
@@ -6773,7 +6783,7 @@ function rvPickNext(){
     var x = S.words.filter(function(o){ return o.w === w; })[0];
     var rv = x && x.rv;
     var touched = S.rvCnt && S.rvCnt[w];
-    if(rv && rv.due && rv.due > now + 3000){
+    if(!rvDueOK(x, now)){
       q.push(q.shift());                          /* 学习步骤没到 → 挪到队尾 */
       continue;
     }
@@ -6783,8 +6793,9 @@ function rvPickNext(){
   var _ei = -1, _ed = Infinity;
   for(var _k = 0; _k < q.length; _k++){
     var _x3 = S.words.filter(function(o){ return o.w === q[_k]; })[0];
+    if(!rvDueOK(_x3, now)) continue;
     var _d3 = (_x3 && _x3.rv && _x3.rv.due) ? _x3.rv.due : 0;
-    if(_d3 <= now + 3000 && _d3 < _ed){ _ed = _d3; _ei = _k; }
+    if(_d3 < _ed){ _ed = _d3; _ei = _k; }
   }
   if(_ei >= 0){ q.unshift(q.splice(_ei, 1)[0]); return true; }
   /* v9.33 Anki learn-ahead：只在「本轮没有任何到点的卡」时，才把 20 分钟内到期的提前做；
@@ -6930,8 +6941,11 @@ function rvWaitView(){
     var now = Date.now(), mn = Infinity;
     for(var i = 0; i < qref.length; i++){
       var x = S.words.filter(function(o){ return o.w === qref[i]; })[0];
-      var d = x && x.rv && x.rv.due;
-      if(d && d > now && d < mn) mn = d;
+      if(!x || !x.rv || !x.rv.due) continue;
+      /* v9.36：已毕业卡按天到期，不该进等待倒计时 */
+      if(x.learn !== 'learning' && x.learn !== 'relearning') continue;
+      var d = x.rv.due;
+      if(d > now && d < mn) mn = d;
     }
     if(mn === Infinity){ clearInterval(S._rvWt); S._rvWt = null; renderReview(); return; }
     var sec = Math.max(0, Math.ceil((mn - now) / 1000));
