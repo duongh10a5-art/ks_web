@@ -420,7 +420,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
 .daily-lv{display:inline-block;padding:calc(4*var(--S)) calc(14*var(--S));border-radius:calc(12*var(--S));margin-left:calc(12*var(--S));font-size:calc(22*var(--S));}
 </style>
 </head>
-<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.36</div>
+<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.37</div>
 <div id="app">
 
   <!-- 顶部窗口栏（录像里有；真机 App 模式隐藏） -->
@@ -6798,13 +6798,11 @@ function rvPickNext(){
     if(_d3 < _ed){ _ed = _d3; _ei = _k; }
   }
   if(_ei >= 0){ q.unshift(q.splice(_ei, 1)[0]); return true; }
-  /* v9.33 Anki learn-ahead：只在「本轮没有任何到点的卡」时，才把 20 分钟内到期的提前做；
-     每张卡每轮最多提前一次，所以不会像 v9.30 那样死循环 */
-  S.rvAns = S.rvAns || {};
+  /* v9.37 Anki learn-ahead（对照 Anki 源码 queue/builder/mod.rs: cutoff = now + learn_ahead_secs，
+     congrats.rs: 等待时间 = due - learn_ahead - now）：20 分钟内到期的学习卡现在就能做，不等 */
   var _ah = now + ((S.learnAhead == null ? 20 : S.learnAhead) * 60000);
   var _ai = -1, _ad = Infinity;
   for(var _j = 0; _j < q.length; _j++){
-    if(S.rvAns[q[_j]]) continue;
     var _xj = S.words.filter(function(o){ return o.w === q[_j]; })[0];
     if(!_xj || !_xj.rv || !_xj.rv.due) continue;
     if(_xj.rv.due <= _ah && _xj.rv.due < _ad){ _ad = _xj.rv.due; _ai = _j; }
@@ -6989,7 +6987,7 @@ function reviewAns(grade){
     while(_ks.length > 14){ delete S.rvDay[_ks.shift()]; }
   }catch(e){}
   S.rvAns = S.rvAns || {};
-  if(w) S.rvAns[w] = 1;                         /* v9.34：本轮答过的卡不再被提前，必须真等到点 */
+  if(w) S.rvAns[w] = 1;                         /* v9.37：仅记录，不再阻止提前（Anki 语义） */
   var x = S.words.filter(function(o){ return o.w === w; })[0];
   var viewed = !!S.rvViewed;
   var eff = grade;
