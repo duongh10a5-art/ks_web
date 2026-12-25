@@ -420,7 +420,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
 .daily-lv{display:inline-block;padding:calc(4*var(--S)) calc(14*var(--S));border-radius:calc(12*var(--S));margin-left:calc(12*var(--S));font-size:calc(22*var(--S));}
 </style>
 </head>
-<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.39</div>
+<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.40</div>
 <div id="app">
 
   <!-- 顶部窗口栏（录像里有；真机 App 模式隐藏） -->
@@ -6711,7 +6711,26 @@ function buildReviewQueue(){
 /* 开始复习 */
 function startReview(){
   /* 有没走完的队列 → 直接继续 */
-  if(S.rvQueue && S.rvQueue.length){ go('review'); return; }
+  if(S.rvQueue && S.rvQueue.length){
+    /* v9.40：跨天了（昨天没清完）→ 把今天新到期的词并进残留队列，
+       别再逼用户先清完昨天的才看得到今天的。等价于「旧队列 ∪ 今天到期」去重 */
+    var _dk = dayKey();
+    var _T = (S.log || {})[_dk] || {};
+    var _cross = S.rvDayKey ? (S.rvDayKey !== _dk) : (((_T.review || 0) + (_T.learn || 0)) === 0);
+    if(_cross){
+      var _more = buildReviewQueue();
+      var _have = {}, _i, _add = 0;
+      for(_i = 0; _i < S.rvQueue.length; _i++) _have[S.rvQueue[_i]] = 1;
+      for(_i = 0; _i < _more.length; _i++){
+        if(!_have[_more[_i]]){ S.rvQueue.push(_more[_i]); _have[_more[_i]] = 1; _add++; }
+      }
+      S.rvDayKey = _dk;
+      S.rvCnt = {}; S.rvDefer = []; S.rvPrev = null;
+      save();
+      if(_add) toast('新的一天：已把今天到期的 ' + _add + ' 个词并进队列', 2600);
+    }
+    go('review'); return;
+  }
   var q = buildReviewQueue();
   if(!q.length){
     var learned = S.words.filter(function(x){ return isGrad(x); });
@@ -6820,6 +6839,7 @@ function rvStart(words){
   S.rvGood = 0; S.rvBad = 0; S.rvHard = 0; S.rvEasy = 0; S.rvViewed = 0;
   S.rvPrev = null;   /* v8.6需求2：新一轮不显示上一词 */
   S.rvCnt = {}; S.rvDefer = [];   /* ★ v3：本轮重来计数 / 延后到期 */
+  S.rvDayKey = dayKey();          /* v9.40：记下这轮是哪天开始的，跨天再来时把今天的到期词并进来 */
   save();
   go('review');
 }
