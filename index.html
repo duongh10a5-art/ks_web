@@ -420,7 +420,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
 .daily-lv{display:inline-block;padding:calc(4*var(--S)) calc(14*var(--S));border-radius:calc(12*var(--S));margin-left:calc(12*var(--S));font-size:calc(22*var(--S));}
 </style>
 </head>
-<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.40</div>
+<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.41</div>
 <div id="app">
 
   <!-- 顶部窗口栏（录像里有；真机 App 模式隐藏） -->
@@ -3856,6 +3856,35 @@ function saveSoon(){
   if(_saveT) return;
   _saveT = setTimeout(function(){ _saveT = null; save(); }, 350);
 }
+/* ★ v9.41：单词键里残留的 HTML 实体（&#x27; → ’）会让查释义/划走对不上，统一洗干净 */
+function _fixEntStr(s){
+  if(typeof s !== 'string') return s;
+  if(s.indexOf('&#x27;') < 0 && s.indexOf('&#39;') < 0) return s;
+  return s.replace(/&#x27;|&#39;/g, '\u2019');
+}
+function _fixEntDeep(o){
+  if(typeof o === 'string') return _fixEntStr(o);
+  if(Object.prototype.toString.call(o) === '[object Array]'){
+    for(var i = 0; i < o.length; i++) o[i] = _fixEntDeep(o[i]);
+    return o;
+  }
+  if(o && typeof o === 'object'){
+    var ks = Object.keys(o);
+    for(var j = 0; j < ks.length; j++){
+      var kk = ks[j];
+      var nv = _fixEntDeep(o[kk]);
+      var nk = _fixEntStr(kk);
+      if(nk !== kk){ try{ delete o[kk]; }catch(e){} o[nk] = nv; }
+      else o[kk] = nv;
+    }
+    return o;
+  }
+  return o;
+}
+/* 比对用：把各种撇号（直撇/弯撇/HTML实体）看成同一个 */
+function _wNorm(w){
+  return String(w == null ? '' : w).replace(/&#x27;|&#39;/g, "'").replace(/[\u2018\u2019`]/g, "'").replace(/\s+/g, ' ').trim();
+}
 function load(){
   try{
     var t = localStorage.getItem('ks_state');
@@ -3863,6 +3892,7 @@ function load(){
       var o = JSON.parse(t);
       for(var k in o){ S[k] = o[k]; }          /* ★ 全量载入：log/统计等新字段不再被 "k in S" 丢弃 */
       ensureState();
+      try{ _fixEntDeep(S); }catch(e){}
     }
   }catch(e){}
 }
@@ -5614,6 +5644,10 @@ function pretestSubmit(){
 function wordObj(w){
   var hit = null;
   S.words.some(function(o){ if(o.w === w){ hit = o; return true; } return false; });
+  if(hit) return hit;
+  /* ★ v9.41：撇号写法不一致也能认出来（直撇/弯撇/实体） */
+  var n = _wNorm(w);
+  S.words.some(function(o){ if(_wNorm(o.w) === n){ hit = o; return true; } return false; });
   return hit;
 }
 /* ★ 本批次词对象（bug5：锁定的一批，不随毕业漂移） */
@@ -5825,7 +5859,7 @@ function renderDetail(){
   $('detailBody').innerHTML = f
     ? '<div class="card pad">'
       + '<div style="font-size:calc(46*var(--S));font-weight:700;">' + f.w + '</div>'
-      + '<div class="muted" style="margin-top:calc(10*var(--S));">' + f.ph + '</div>'
+      + '<div class="muted" style="margin-top:calc(10*var(--S));">' + (f.ph || '') + '</div>'
       + '<div style="margin-top:calc(24*var(--S));font-size:calc(30*var(--S));">' + escH(f.m) + '</div>' + sentsHtml(f.w) + '</div>'
     : '<div class="muted tac pad">未选择单词</div>';
 }
@@ -6592,6 +6626,7 @@ function parseWordLine(line){
   }
   w = String(w || '').trim().replace(/^"|"$/g, '').replace(/^[0-9]+[.、)]\s*/, '');
   m = cleanCsvText(String(m || '').replace(/^"|"$/g, ''));
+  w = _fixEntStr(w); m = _fixEntStr(m);
   if(!w) return null;
   if(/^(word|单词|front|正面|英文|term)$/i.test(w)) return null;
   if(!/^[A-Za-z0-9]/.test(w)) return { bad: 1 };
@@ -8406,13 +8441,13 @@ function _restoreMainWords(){
     if(t){
       var o = JSON.parse(t);
       if(o.words && o.words.length){
-        S.words = o.words; S.vocab = o.name || VOCABS[0];
+        S.words = _fixEntDeep(o.words); S.vocab = o.name || VOCABS[0];
         return true;
       }
     }
   }catch(e){}
   if(S.wordsMain && S.wordsMain.length){
-    S.words = S.wordsMain; S.vocab = S.wordsMainName || VOCABS[0];
+    S.words = _fixEntDeep(S.wordsMain); S.vocab = S.wordsMainName || VOCABS[0];
     return true;
   }
   return false;
@@ -8666,8 +8701,8 @@ function parseAnkiText(txt){
     if(parts.length < 2) parts = line.split(',');
     if(parts.length < 2) parts = line.split(';');
     if(parts.length < 2) return;
-    var w = (parts[0] || '').trim();
-    var rest = parts.slice(1).join(' ').trim();
+    var w = _fixEntStr((parts[0] || '').trim());
+    var rest = _fixEntStr(parts.slice(1).join(' ').trim());
     if(!w || w.length > 40) return;
     var ph = '';
     var mm = rest.match(/[\[\/][^\]\/]{2,40}[\]\/]/);
@@ -8765,7 +8800,7 @@ function switchToAnkiBook(name){
   }
   if(!list || !list.length){ toast('这本词库读不出来，请重新导入'); return; }
   _stashMainWords();
-  S.words = list;
+  S.words = _fixEntDeep(list);
   S.vocab = name;
   _resetRounds();
   save();
