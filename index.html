@@ -420,7 +420,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
 .daily-lv{display:inline-block;padding:calc(4*var(--S)) calc(14*var(--S));border-radius:calc(12*var(--S));margin-left:calc(12*var(--S));font-size:calc(22*var(--S));}
 </style>
 </head>
-<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.44</div>
+<body><div id="verTag" style="position:fixed;right:6px;bottom:1px;font-size:11px;line-height:1;color:rgba(0,0,0,.22);z-index:0;pointer-events:none;">v9.46</div>
 <div id="app">
 
   <!-- 顶部窗口栏（录像里有；真机 App 模式隐藏） -->
@@ -437,7 +437,7 @@ button,.btn,.wcard,.cutrow,.ball,.row,.vrow{touch-action:manipulation;}
     <div class="body pad">
       <div class="card" style="padding:calc(28*var(--S));background:linear-gradient(135deg,#0AA9A6,#08B8B5);color:#fff;">
         <div class="flex" style="justify-content:space-between;">
-          <span style="font-size:calc(24*var(--S));">⇄ 版本切换 <b id="verSwitchNum" style="font-size:calc(21*var(--S));margin-left:calc(4*var(--S));padding:calc(2*var(--S)) calc(10*var(--S));background:rgba(255,255,255,.28);border-radius:calc(12*var(--S));font-weight:600;">v9.44</b></span>
+          <span style="font-size:calc(24*var(--S));">⇄ 版本切换 <b id="verSwitchNum" style="font-size:calc(21*var(--S));margin-left:calc(4*var(--S));padding:calc(2*var(--S)) calc(10*var(--S));background:rgba(255,255,255,.28);border-radius:calc(12*var(--S));font-weight:600;">v9.46</b></span>
           <span style="font-size:calc(24*var(--S));">完成度</span>
         <div class="tac" style="padding:calc(18*var(--S)) 0;">
           <div class="ringWrap" style="width:calc(220*var(--S));height:calc(220*var(--S));margin:0 auto;">
@@ -4750,16 +4750,17 @@ function todayRvWords(){
 }
 function copyTodayWords(){
   var arr = todayRvWords();
+  if(!arr.length) arr = allDueWords();
+  if(!arr.length){
+    arr = S.words.filter(function(x){ return x.learn == 'learning' || (x.rv && x.rv.reps); });
+  }
+  /* v9.46：不管哪条来源，整张表统一按熟练度排（S 小的不熟排前） */
   if(arr.length){
     arr = arr.slice().sort(function(a, b){
       var sa = (a.rv && a.rv.S) || 0, sb = (b.rv && b.rv.S) || 0;
-      if(sb !== sa) return sb - sa;
-      return ((b.rv && b.rv.reps) || 0) - ((a.rv && a.rv.reps) || 0);
+      if(sa !== sb) return sa - sb;
+      return ((a.rv && a.rv.reps) || 0) - ((b.rv && b.rv.reps) || 0);
     });
-  }
-  if(!arr.length) arr = allDueWords();
-  if(!arr.length){
-    arr = S.words.filter(function(x){ return x.learn === 'learning' || (x.rv && x.rv.reps); });
   }
   if(!arr.length){ toast('还没有复习词——先去学几个词吧', 2400); return; }
   var lines = arr.map(function(x){ return x.w + ' — ' + (x.m || ''); });
@@ -5552,7 +5553,7 @@ function renderNine(){
 function renderPretest(){
   var box = $('pretestList');
   var h = '';
-  /* v9.44：列表排序——完全没学过的排最前；碰过/学过但熟练度不高的排在后面（按熟练度从低到高） */
+  /* v9.46：列表排序——完全没学过的排最前；碰过/学过但熟练度不高的排在后面（按熟练度从低到高） */
   var _pl = [];
   S.words.forEach(function(w, i){
     if(isGrad(w)) return;
@@ -6871,13 +6872,6 @@ function rvPickNext(){
     }
   }
   /* ③ Anki learn-ahead：20 分钟内的学习卡现在就能做（queue/builder/mod.rs cutoff） */
-  if(bi < 0){
-    for(i = 0; i < q.length; i++){
-      x = M[q[i]]; if(!x || !x.rv || !isLr(x)) continue;
-      d = x.rv.due || 0;
-      if(d <= ah && d < bd){ bd = d; bi = i; }
-    }
-  }
   if(bi >= 0){
     if(bi > 0) q.unshift(q.splice(bi, 1)[0]);
     return true;
@@ -6922,22 +6916,16 @@ function rvPrevSet(sel){
       if(x.learn !== 'learning') x.learn = 'relearning';
       if(x.rv){ x.rv.due = Date.now() + _agMin * 60000; x.rv.next = x.rv.due; }
       rvRelearn(p.w);
-    }else if(sel === 2 && x.rv){
-      /* ★ 模糊 → 真惩罚：稳定度打折、难度上调、间隔缩一半，立刻生效 */
-      x.rv.S = Math.max(0.1, (x.rv.S || 1) * 0.7);
-      x.rv.D = Math.min(10, (x.rv.D || 5) + 0.5);
-      x.rv.ivl = fIvl(x.rv.S, S.retain || 0.9);
-      x.rv.due = Date.now() + x.rv.ivl * 86400000;
-      x.rv.next = x.rv.due;
-      x.rv.g = 2;
-      x.rv.stage = x.rv.ivl <= 1 ? 1 : x.rv.ivl <= 3 ? 2 : x.rv.ivl <= 7 ? 3 : x.rv.ivl <= 15 ? 4
-                 : x.rv.ivl <= 30 ? 5 : x.rv.ivl <= 90 ? 6 : x.rv.ivl <= 180 ? 7 : 8;
-      /* v9.32：模糊也回到本轮队列，不再只打分不重练 */
+    }else if(sel === 2 && x){
+      /* v9.46：模糊不再立刻跳回当前卡（原来把 due 设成现在，下一张直接顶上来） */
       S.rvQueue = S.rvQueue || [];
-      var _e2 = S.rvQueue.indexOf(p.w); if(_e2 >= 0) S.rvQueue.splice(_e2, 1);
       S.rvCnt = S.rvCnt || {}; S.rvCnt[p.w] = (S.rvCnt[p.w] || 0) + 1;
-      x.rv.due = Date.now(); x.rv.next = x.rv.due;
-      S.rvQueue.push(p.w);
+      if(x.learn == 'learning' || x.learn == 'relearning'){
+        if(x.rv){ x.rv.due = Date.now() + (S.stepRelearn || 5) * 60000; x.rv.next = x.rv.due; }
+        if(S.rvQueue.indexOf(p.w) < 0) S.rvQueue.push(p.w);
+      }else{
+        var _e2 = S.rvQueue.indexOf(p.w); if(_e2 >= 0) S.rvQueue.splice(_e2, 1);
+      }
     }
   }
   p.sel = sel;
@@ -7020,11 +7008,11 @@ function rvWaitView(){
       var d = x.rv.due;
       if(d > now && d < mn) mn = d;
     }
-    if(mn === Infinity){ clearInterval(S._rvWt); S._rvWt = null; renderReview(); return; }
+    if(mn === Infinity){ clearInterval(S._rvWt); S._rvWt = null; rvFinish(); return; }
     /* v9.38：Anki congrats 口径 等待 = due - learn_ahead - now；进 learn-ahead 窗口就自动继续 */
-    var _ahms = ((S.learnAhead == null ? 20 : S.learnAhead) * 60000);
-    if(mn - now <= _ahms){ clearInterval(S._rvWt); S._rvWt = null; renderReview(); return; }
-    var sec = Math.max(0, Math.ceil((mn - now - _ahms) / 1000));
+    var _ahms = 0;
+    if(mn - now <= 0){ clearInterval(S._rvWt); S._rvWt = null; renderReview(); return; }
+    var sec = Math.max(0, Math.ceil((mn - now) / 1000));
     var mm = Math.floor(sec / 60), ss = sec % 60;
     $('rvWord').textContent = '\u23f3 ' + (mm ? mm + '\u5206 ' : '') + (ss < 10 && mm ? '0' + ss : ss) + '\u79d2\u540e\u7ee7\u7eed';
     $('rvMean').classList.add('hide');
@@ -7033,8 +7021,8 @@ function rvWaitView(){
     if($('rvProg')) $('rvProg').textContent = '\u672c\u8f6e\u5df2\u80cc\u5b8c\u5230\u70b9\u7684\u5361 \u00b7 \u5269 ' + qref.length + ' \u4e2a\u5728\u7b49\u8bb0\u5fc6\u95f4\u9694\uff08\u5230\u70b9\u81ea\u52a8\u7ee7\u7eed\uff09';
     if(sec <= 0){ clearInterval(S._rvWt); S._rvWt = null; renderReview(); }
   };
+  S._rvWt = setInterval(tick, 1000);   /* v9.46：先挂定时器再 tick，否则要等 1 秒才显示倒计时 */
   tick();
-  if(S._rvWt == null) S._rvWt = setInterval(tick, 1000);
 }
 /* 点卡片 → 释义 + 发音 */
 function reviewFlip(){
